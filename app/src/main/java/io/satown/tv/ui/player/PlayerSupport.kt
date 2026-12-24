@@ -10,14 +10,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import kotlinx.coroutines.delay
@@ -53,12 +56,19 @@ fun PlayerKeepAlive(player: ExoPlayer, onReport: (positionMs: Long, isPaused: Bo
 /**
  * Mã lỗi ExoPlayer coi là "có thể lui về transcode".
  * 3001/3003 = container hỏng / không hỗ trợ · 4001-4004 = decoder lỗi hoặc không đủ sức
- * 6001-6003 = AudioSink khởi tạo lỗi (device không nhận codec audio).
+ * 5001/5002 = AudioTrack khởi tạo/ghi lỗi (máy không nhận PCM nhiều kênh). Trước đây ghi nhầm thành
+ * 6001-6003, vốn là mã lỗi DRM nên nhánh này chưa từng chạy.
  * 2000 = IO_UNSPECIFIED: extractor fMP4 ném IllegalStateException ("Top bit not zero") khi video H.264
  * bị COPY vào HLS (offset thời gian âm do B-frame) — đo trên Pixel Fold với VisionQuest. Lui được vì
  * bước cuối của chuỗi ép server re-encode. Chuỗi hữu hạn nên không lặp vô hạn.
  */
-val RECOVERABLE_PLAYBACK_ERRORS = setOf(2000, 3001, 3003, 4001, 4002, 4003, 4004, 6001, 6002, 6003)
+val RECOVERABLE_PLAYBACK_ERRORS = setOf(2000, 3001, 3003, 4001, 4002, 4003, 4004, 5001, 5002)
+
+/** Codec vòm giao cho FFmpeg thay vì bộ giải mã của máy. */
+private val SURROUND_MIME_TYPES = setOf(
+    MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC,
+    MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_TRUEHD,
+)
 
 /**
  * Bước hạ cấp kế tiếp tính theo URL ĐANG phát: direct-play → transcode HLS → ép H264 → cấm copy
@@ -107,16 +117,16 @@ fun playerHttpClient(session: JellyfinSession): OkHttpClient =
 /**
  * Dựng ExoPlayer theo cấu hình chuẩn của app.
  *
- * [extensionRendererMode] KHÔNG gộp cứng: TV đang dùng `EXTENSION_RENDERER_MODE_ON`, mobile dùng
- * `_PREFER`. Cả hai hiện là no-op vì project chưa có dependency decoder extension nào, nhưng
- * chúng sẽ khác nhau thật nếu sau này thêm ffmpeg extension — nên giữ nguyên khác biệt sẵn có
- * thay vì âm thầm đồng nhất.
+ * Âm thanh: Dolby/DTS KHÔNG BAO GIỜ dùng bộ giải mã của máy — FPT Play Box S có bộ giải mã DD+ bị tắt
+ * bản quyền (ra IM LẶNG, không báo lỗi nên chuỗi lui không chạy), Pixel Fold thì văng lỗi. Giấu chúng
+ * khỏi [MediaCodecSelector] thì ExoPlayer chọn: passthrough nếu sink nhận, không thì FFmpeg. Codec khác
+ * (AAC…) vẫn qua MediaCodec như cũ, vì vậy dùng `_ON` chứ không `_PREFER` (PREFER đẩy cả AAC sang FFmpeg
+ * và làm mất passthrough).
  */
 fun buildSatownPlayer(
     context: Context,
     okhttpClient: OkHttpClient,
     trackSelector: DefaultTrackSelector,
-    extensionRendererMode: Int,
     debug: Boolean,
     disableAudioPassthrough: Boolean = false,
 ): ExoPlayer {
@@ -129,8 +139,7 @@ fun buildSatownPlayer(
             if (!disableAudioPassthrough) {
                 super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
             } else {
-                // Cố định capabilities = chỉ PCM → AC3/E-AC3 phải được giải mã, không bitstream ra HDMI.
-                // Thiết bị không giải mã được thì lỗi 4xxx/6xxx → chuỗi lui sang HLS (AAC) như thường.
+                // Cố định capabilities = chỉ PCM → Dolby/DTS phải được giải mã, không bitstream ra HDMI.
                 // KHÔNG dùng Builder(context): có context thì sink tự dựng AudioCapabilitiesReceiver và
                 // GHI ĐÈ capabilities cố định bằng thiết bị thật → passthrough quay lại (đo trên FPT
                 // Play Box: bật tuỳ chọn mà vẫn ra E-AC3 qua HDMI, hộp không giải mã DD+ nên câm).
@@ -143,7 +152,12 @@ fun buildSatownPlayer(
             }
     }.apply {
         setEnableDecoderFallback(true)
-        setExtensionRendererMode(extensionRendererMode)
+        setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        setMediaCodecSelector { mimeType, secure, tunneling ->
+            // supportsFormat = false khi thư viện native không nạp được → tự về bộ giải mã của máy
+            if (mimeType in SURROUND_MIME_TYPES && FfmpegLibrary.supportsFormat(mimeType)) emptyList()
+            else MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+        }
         // 0 = video PHẢI sẵn sàng mới bắt đầu phát. Mặc định 5000ms cho phép audio chạy trước
         // video tới 5s → "tiếng chạy, hình đứng" sau khi đổi audio/seek.
         setAllowedVideoJoiningTimeMs(0)

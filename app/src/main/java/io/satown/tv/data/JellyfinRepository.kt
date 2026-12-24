@@ -42,10 +42,9 @@ fun defaultSubtitleIndexFor(subs: List<MediaStream>, preferred: String, series: 
     return subs.indexOfFirst { it.language?.lowercase() in langs }.takeIf { it >= 0 } ?: firstDefault()
 }
 
-// Media3 giải mã được qua MediaCodec của device. KHÔNG gồm DTS/TrueHD (cần ffmpeg extension)
-// → file dùng chúng vẫn phải transcode để CÒN TIẾNG; direct-play file DTS = hình chạy, câm tiếng,
-// một lỗi im lặng còn tệ hơn transcode.
-private val DECODABLE_AUDIO = setOf("aac", "mp3", "ac3", "eac3", "e-ac3", "flac", "opus", "vorbis")
+// Codec vòm: giải mã bằng FFmpeg đóng gói trong app (xem buildSatownPlayer), không trông vào máy.
+private val SURROUND_AUDIO = setOf("ac3", "eac3", "e-ac3", "dts", "dca", "truehd", "mlp")
+private val DECODABLE_AUDIO = setOf("aac", "mp3", "flac", "opus", "vorbis") + SURROUND_AUDIO
 
 // Mở rộng hết mức những gì Media3 demux/decode được sẵn. An toàn vì đã có transcodeUrl làm
 // đường lui thật khi decoder lỗi.
@@ -84,19 +83,17 @@ fun canDirectPlay(
     bitrateBps: Long?,
     requestedAudioStreamIndex: Int? = null,
     requestedAudioCodec: String? = null,
-    avoidDolbyAudio: Boolean = false,
+    avoidSurroundAudio: Boolean = false,
 ): Boolean {
-    // avoidDolbyAudio (tuỳ chọn "tắt passthrough"): box như FPT Play Box S có bộ giải mã DD+ bị tắt
-    // bản quyền → AC3/E-AC3 direct-play ra IM LẶNG (log: "DD+ DCV decoder disable"). Loại Dolby khỏi
-    // direct-play để server transcode sang AAC; đòi MỌI track đều ổn vì ExoPlayer có thể chọn đúng
-    // track Dolby mặc định dù file có kèm track AAC.
-    val decodable = if (avoidDolbyAudio) DECODABLE_AUDIO - setOf("ac3", "eac3", "e-ac3") else DECODABLE_AUDIO
+    // avoidSurroundAudio (SurroundMode.AAC): máy yếu giải mã phần mềm không kịp → server transcode sang
+    // AAC. Đòi MỌI track đều ổn vì ExoPlayer có thể chọn đúng track vòm mặc định dù file có kèm AAC.
+    val decodable = if (avoidSurroundAudio) DECODABLE_AUDIO - SURROUND_AUDIO else DECODABLE_AUDIO
     val containers = container?.lowercase()
         ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
         ?: emptySet()
     val requestedAudioOk = requestedAudioStreamIndex == null ||
         requestedAudioCodec?.lowercase() in decodable
-    val audioOk = if (avoidDolbyAudio) {
+    val audioOk = if (avoidSurroundAudio) {
         audioCodecs.isNotEmpty() && audioCodecs.all { it?.lowercase() in decodable }
     } else {
         audioCodecs.any { it?.lowercase() in decodable }
@@ -393,7 +390,7 @@ class JellyfinRepository(private val session: JellyfinSession) {
             bitrateBps = source?.bitrate,
             requestedAudioStreamIndex = audioStreamIndex,
             requestedAudioCodec = requestedAudio?.codec,
-            avoidDolbyAudio = session.playbackPrefs.disablePassthrough,
+            avoidSurroundAudio = session.playbackPrefs.surroundMode == SurroundMode.AAC,
         )
 
         val directUrl = "${session.serverUrl}/Videos/$itemId/stream?static=true" +

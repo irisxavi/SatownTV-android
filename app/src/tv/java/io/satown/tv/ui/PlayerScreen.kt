@@ -83,7 +83,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.tv.material3.Border
@@ -267,10 +266,8 @@ fun PlayerScreen(
             context = context,
             okhttpClient = okhttpClient,
             trackSelector = trackSelector,
-            // TV giữ _ON (mobile dùng _PREFER) — khác biệt sẵn có, không đồng nhất ngầm
-            extensionRendererMode = DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
             debug = io.satown.tv.BuildConfig.DEBUG,
-            disableAudioPassthrough = io.satown.tv.data.PlaybackPrefs(context).disablePassthrough,
+            disableAudioPassthrough = vm.session.playbackPrefs.surroundMode != io.satown.tv.data.SurroundMode.PASSTHROUGH,
         )
     }
 
@@ -309,7 +306,7 @@ fun PlayerScreen(
                 // Direct-play là đường ưu tiên (chỉ nó bảo đảm sub khớp timeline), nên khi decode
                 // lỗi phải TỰ LUI về transcode HLS thay vì báo lỗi ra màn hình như trước.
                 //  3001/3003 = container hỏng / không hỗ trợ  · 4001-4004 = decoder lỗi/không đủ sức
-                //  6001-6003 = AudioSink khởi tạo lỗi (device không nhận codec audio)
+                //  5001/5002 = AudioTrack lỗi (device không nhận codec audio)
                 // Chuỗi hạ cấp: direct-play → transcode HLS → transcode ép H264.
                 val next = if (error.errorCode in RECOVERABLE_PLAYBACK_ERRORS)
                     nextFallbackUrl(activeStreamUrl, transcodeUrl) else null

@@ -24,7 +24,8 @@ Custom Jellyfin media client viết bằng Jetpack Compose, có hai flavor: **`t
 | **Đánh dấu đã xem** trên tập, nút **Xem tiếp** theo tập đang dở | có | có |
 | Bỏ qua Intro/Credits, tự chuyển tập kế tiếp | có | có |
 | Resume đa thiết bị, sync tiến trình xem | có | có |
-| Tuỳ chọn Dolby (AC3/E-AC3) chuyển sang AAC cho thiết bị không giải mã được | có | không |
+| Giải mã Dolby (AC3/E-AC3), DTS, TrueHD ngay trong app bằng FFmpeg | có | có |
+| Chọn cách phát Dolby/DTS: gửi thẳng HDMI, app giải mã, hoặc server chuyển AAC | có | không |
 | Mở app bằng deep link `satowntv://open` (cho Home Assistant) | có | không |
 | **Tải về** để xem offline (phim và cả series), pause/resume | không | có |
 | **MediaSession**: điều khiển màn khoá, notification, nút tai nghe | không | có |
@@ -327,4 +328,4 @@ Khi primaryCues rỗng (timing = 0, chưa chọn track):
 
 ## Giấy phép
 
-SatownTV phát hành theo [GNU General Public License v3.0](LICENSE). Dự án độc lập, không thuộc và không được Jellyfin bảo trợ.
+SatownTV phát hành theo [GNU General Public License v3.0](LICENSE). Giải mã âm thanh dùng [media3-ffmpeg-decoder](https://github.com/jellyfin/jellyfin-androidx-media) của Jellyfin (GPL-3.0), bên trong có [FFmpeg](https://ffmpeg.org). Dự án độc lập, không thuộc và không được Jellyfin bảo trợ.

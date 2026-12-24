@@ -10,14 +10,26 @@ class PlaybackPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("satown_playback", Context.MODE_PRIVATE)
 
     /**
-     * true = KHÔNG bitstream AC3/E-AC3/DTS ra HDMI; để thiết bị giải mã thành PCM.
-     * Vì sao có: khi passthrough, box không giải mã nên hệ thống không chỉnh được volume
-     * ("volume passthrough not supported" trên FPT Play Box) — phải chỉnh bằng remote TV/soundbar.
-     * Đổi lại mất âm thanh vòm Dolby thật. Mặc định false = giữ hành vi cũ.
-     * Bật cờ này còn khiến `canDirectPlay` loại AC3/E-AC3 → server transcode sang AAC, vì box
-     * (FPT Play Box S) có bộ giải mã DD+ bị tắt nên chỉ tắt passthrough là ra im lặng.
+     * Cách xử lý âm thanh Dolby/DTS:
+     * - PASSTHROUGH (mặc định): TV/soundbar nhận được thì gửi thẳng qua HDMI, không thì app tự giải mã.
+     *   Khi gửi thẳng, hệ thống không chỉnh được volume ("volume passthrough not support").
+     * - APP: luôn giải mã bằng FFmpeg trong app → PCM. Vẫn direct-play nên sub khớp.
+     * - AAC: server chuyển mã sang AAC. Dự phòng cho máy yếu; thành HLS nên sub có thể lệch.
      */
-    var disablePassthrough: Boolean
-        get() = prefs.getBoolean("disable_passthrough", false)
-        set(v) = prefs.edit().putBoolean("disable_passthrough", v).apply()
+    var surroundMode: SurroundMode
+        get() = surroundModeOf(prefs.getString("surround_mode", null), prefs.getBoolean("disable_passthrough", false))
+        set(v) = prefs.edit().putString("surround_mode", v.name).apply()
 }
+
+enum class SurroundMode(val label: String) {
+    PASSTHROUGH("Gửi thẳng HDMI"),
+    APP("App tự giải mã"),
+    AAC("Server chuyển AAC");
+
+    fun next(): SurroundMode = entries[(ordinal + 1) % entries.size]
+}
+
+/** Bản cũ chỉ có cờ bật/tắt `disable_passthrough`: ai đã bật (vì phim Dolby câm) thì sang APP. */
+fun surroundModeOf(saved: String?, legacyDisablePassthrough: Boolean): SurroundMode =
+    SurroundMode.entries.firstOrNull { it.name == saved }
+        ?: if (legacyDisablePassthrough) SurroundMode.APP else SurroundMode.PASSTHROUGH

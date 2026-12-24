@@ -1,5 +1,6 @@
 package io.satown.tv.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,18 +62,17 @@ class CanDirectPlayTest {
         assertFalse(check(container = " , , "))
     }
 
-    // ── Audio: DTS/TrueHD phải đi transcode để CÒN TIẾNG ────────────────────────────────
-    // direct-play file DTS = hình chạy, câm tiếng — lỗi im lặng còn tệ hơn transcode.
+    // ── Audio: codec vòm giải mã bằng FFmpeg trong app ──────────────────────────────────
 
     @Test
-    fun `dts phai transcode`() = assertFalse(check(audio = listOf("dts")))
+    fun `dts va truehd direct-play nho FFmpeg`() {
+        listOf("dts", "truehd", "ac3", "eac3").forEach { assertTrue(it, check(audio = listOf(it))) }
+    }
 
     @Test
-    fun `truehd phai transcode`() = assertFalse(check(audio = listOf("truehd")))
-
-    @Test
-    fun `chi can MOT track audio giai ma duoc la du`() {
-        assertTrue(check(audio = listOf("dts", "aac")))
+    fun `codec audio la thi transcode, nhung chi can MOT track giai ma duoc la du`() {
+        assertFalse(check(audio = listOf("wmav2")))
+        assertTrue(check(audio = listOf("wmav2", "aac")))
     }
 
     @Test
@@ -120,8 +120,8 @@ class CanDirectPlayTest {
     }
 
     @Test
-    fun `doi sang track DTS thi phai transcode`() {
-        assertFalse(check(audio = listOf("aac", "dts"), reqIdx = 2, reqCodec = "dts"))
+    fun `doi sang track khong giai ma duoc thi phai transcode`() {
+        assertFalse(check(audio = listOf("aac", "wmav2"), reqIdx = 2, reqCodec = "wmav2"))
     }
 
     @Test
@@ -135,22 +135,31 @@ class CanDirectPlayTest {
     @Test
     fun `mp4 h264 aac binh thuong thi direct-play`() = assertTrue(check())
 
-    // ── Tuỳ chọn tắt passthrough: box không giải mã được DD+ → Dolby phải transcode ──────
+    // ── SurroundMode.AAC: máy yếu → nhờ server chuyển mã ────────────────────────────────
 
     @Test
-    fun `avoidDolbyAudio loai eac3 va ac3 khoi direct-play`() {
-        assertFalse(canDirectPlay("h264", listOf("eac3"), "mkv", 5_000_000L, avoidDolbyAudio = true))
-        assertFalse(canDirectPlay("h264", listOf("ac3"), "mkv", 5_000_000L, avoidDolbyAudio = true))
+    fun `avoidSurroundAudio loai moi codec vom khoi direct-play`() {
+        assertFalse(canDirectPlay("h264", listOf("dts"), "mkv", 5_000_000L, avoidSurroundAudio = true))
+        assertFalse(canDirectPlay("h264", listOf("truehd"), "mkv", 5_000_000L, avoidSurroundAudio = true))
+        assertFalse(canDirectPlay("h264", listOf("eac3"), "mkv", 5_000_000L, avoidSurroundAudio = true))
+        assertFalse(canDirectPlay("h264", listOf("ac3"), "mkv", 5_000_000L, avoidSurroundAudio = true))
     }
 
     @Test
-    fun `avoidDolbyAudio doi moi track deu on - file co ca AAC va eac3 van transcode`() {
-        assertFalse(canDirectPlay("h264", listOf("aac", "eac3"), "mkv", 5_000_000L, avoidDolbyAudio = true))
-        assertTrue(canDirectPlay("h264", listOf("aac", "aac"), "mkv", 5_000_000L, avoidDolbyAudio = true))
+    fun `avoidSurroundAudio doi moi track deu on - file co ca AAC va eac3 van transcode`() {
+        assertFalse(canDirectPlay("h264", listOf("aac", "eac3"), "mkv", 5_000_000L, avoidSurroundAudio = true))
+        assertTrue(canDirectPlay("h264", listOf("aac", "aac"), "mkv", 5_000_000L, avoidSurroundAudio = true))
     }
 
     @Test
     fun `mac dinh van direct-play eac3 nhu cu`() {
         assertTrue(canDirectPlay("h264", listOf("eac3"), "mkv", 5_000_000L))
+    }
+
+    @Test
+    fun `nguoi da bat tuy chon cu duoc chuyen sang app tu giai ma`() {
+        assertEquals(SurroundMode.APP, surroundModeOf(null, true))
+        assertEquals(SurroundMode.PASSTHROUGH, surroundModeOf(null, false))
+        assertEquals(SurroundMode.AAC, surroundModeOf("AAC", true))
     }
 }

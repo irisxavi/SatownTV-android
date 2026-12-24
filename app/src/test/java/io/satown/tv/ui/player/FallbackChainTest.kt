@@ -54,14 +54,14 @@ class FallbackChainTest {
     }
 
     @Test fun `tap ma loi phuc hoi duoc dung nhu tai lieu`() {
-        // 2000 fMP4 copy · 3001/3003 container · 4001-4004 decoder · 6001-6003 AudioSink
-        listOf(2000, 3001, 3003, 4001, 4002, 4003, 4004, 6001, 6002, 6003)
+        // 2000 fMP4 copy · 3001/3003 container · 4001-4004 decoder · 5001/5002 AudioTrack
+        listOf(2000, 3001, 3003, 4001, 4002, 4003, 4004, 5001, 5002)
             .forEach { assertTrue("$it phai nam trong tap", it in RECOVERABLE_PLAYBACK_ERRORS) }
     }
 
     @Test fun `loi khong lien quan thi khong phuc hoi`() {
         // 2001 = lỗi mạng, 1002 = behind live window — không phải lỗi decode, đừng hạ cấp
-        listOf(1002, 2001, 2004, 5001).forEach {
+        listOf(1002, 2001, 2004, 6001).forEach {
             assertTrue("$it khong duoc nam trong tap", it !in RECOVERABLE_PLAYBACK_ERRORS)
         }
     }

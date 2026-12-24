@@ -39,8 +39,8 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 35
-        versionCode = 104
-        versionName = "1.0.4"
+        versionCode = 105
+        versionName = "1.0.5"
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("boolean", "GIT_DIRTY", gitDirty.toString())
     }
@@ -81,6 +81,8 @@ android {
             // R8: thu gọn + obfuscate — khó reverse-engineer, loại code chết
             isMinifyEnabled = true
             isShrinkResources = true
+            // Thư viện FFmpeg có 4 ABI (~1,4MB mỗi loại); thiết bị thật chỉ cần ARM.
+            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -132,6 +134,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     implementation(libs.media3.exoplayer)
+    // Giải mã AC3/E-AC3/DTS/TrueHD bằng phần mềm (GPL-3.0 → mã nguồn phải công khai kèm APK)
+    implementation(libs.media3.ffmpeg.decoder)
     implementation(libs.media3.ui)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)

@@ -49,7 +49,7 @@ fun SubtitleSettingsDialog(session: JellyfinSession, onDismiss: () -> Unit) {
     var edge by remember { mutableStateOf(prefs.edge) }
     var font by remember { mutableStateOf(prefs.font) }
     val playbackPrefs = remember { PlaybackPrefs(context) }
-    var noPassthrough by remember { mutableStateOf(playbackPrefs.disablePassthrough) }
+    var surround by remember { mutableStateOf(playbackPrefs.surroundMode) }
     var lang by remember { mutableStateOf(session.preferredSubtitleLanguage) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -91,8 +91,8 @@ fun SubtitleSettingsDialog(session: JellyfinSession, onDismiss: () -> Unit) {
             SettingRow("Font", SubtitleStylePrefs.label(SubtitleStylePrefs.FONT_OPTIONS, font)) {
                 font = SubtitleStylePrefs.next(SubtitleStylePrefs.FONT_OPTIONS, font); prefs.font = font
             }
-            SettingRow("Âm thanh Dolby (AC3/E-AC3)", if (noPassthrough) "Chuyển sang AAC" else "Passthrough") {
-                noPassthrough = !noPassthrough; playbackPrefs.disablePassthrough = noPassthrough
+            SettingRow("Âm thanh Dolby/DTS", surround.label) {
+                surround = surround.next(); playbackPrefs.surroundMode = surround
             }
 
             Spacer(Modifier.height(10.dp))

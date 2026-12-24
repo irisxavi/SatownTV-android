@@ -111,7 +111,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.common.TrackSelectionOverride
@@ -361,10 +360,8 @@ fun PlayerScreen(
             context = context,
             okhttpClient = okhttpClient,
             trackSelector = trackSelector,
-            // Mobile giữ _PREFER (TV dùng _ON) — khác biệt sẵn có, không đồng nhất ngầm
-            extensionRendererMode = DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER,
             debug = io.satown.tv.BuildConfig.DEBUG,
-            disableAudioPassthrough = io.satown.tv.data.PlaybackPrefs(context).disablePassthrough,
+            disableAudioPassthrough = vm.session.playbackPrefs.surroundMode != io.satown.tv.data.SurroundMode.PASSTHROUGH,
         )
     }
 
@@ -418,7 +415,7 @@ fun PlayerScreen(
                 // Direct-play là đường ưu tiên (chỉ nó bảo đảm sub khớp), nên phải nhận DIỆN RỘNG
                 // các lỗi decode/demux để lui về transcode — không chỉ 4003 như trước.
                 //  3001/3003 = container hỏng / không hỗ trợ  · 4001-4004 = decoder lỗi/không đủ sức
-                //  6001-6003 = AudioSink khởi tạo lỗi (codec audio device không nhận)
+                //  5001/5002 = AudioTrack lỗi (codec audio device không nhận)
                 val next = if (error.errorCode in RECOVERABLE_PLAYBACK_ERRORS)
                     io.satown.tv.ui.player.nextFallbackUrl(activeStreamUrl, transcodeUrl) else null
                 if (next != null) {
