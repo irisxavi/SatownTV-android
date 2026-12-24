@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Tự cập nhật: mở trình cài đặt hệ thống cho APK đã tải (user vẫn phải xác nhận). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- KHÔNG cần quyền storage: tải về đi vào thư mục app-private
+         (getExternalFilesDir) — không đòi quyền ở bất kỳ phiên bản Android nào. -->
+
+
+    <!-- allowBackup=false: SharedPreferences chứa token Jellyfin + cookie Seerr,
+         không cho trích xuất qua adb backup / Google auto-backup.
+         usesCleartextTraffic=true: bắt buộc — Jellyfin self-host thường chạy HTTP trong LAN. -->
+    <application
+        android:name=".SatownApp"
+        android:allowBackup="false"
+        android:banner="@drawable/app_banner"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.SatownTV">
+
+        <!-- Chỉ lộ cache/updates cho trình cài đặt đọc APK vừa tải. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+    </application>
+
+</manifest>

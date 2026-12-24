@@ -1,0 +1,75 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Push liên tiếp lên cùng nhánh → hủy lần chạy cũ, khỏi tốn runner
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # JDK 21 để khớp gradle/gradle-daemon-jvm.properties (toolchainVersion=21).
+      # Code vẫn biên dịch xuống JVM 17 theo compileOptions/kotlinOptions — đó là hai thứ khác
+      # nhau: 21 là JVM chạy Gradle, 17 là bytecode target.
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # local.properties KHÔNG được commit (chứa sdk.dir của máy cá nhân).
+      # Runner đã có sẵn Android SDK và biến ANDROID_HOME → AGP tự tìm ra, không cần tạo file.
+
+      # Unit test chạy TRƯỚC build: chúng nhanh (~0.2s) và fail sớm thì khỏi tốn 4 phút build.
+      - name: Unit test
+        run: ./gradlew testTvDebugUnitTest testMobileDebugUnitTest --stacktrace
+
+      - name: Build cả hai flavor
+        run: ./gradlew assembleTvDebug assembleMobileDebug --stacktrace
+
+      # Lint chạy SAU build và là cổng CHẶN THẬT: repo hiện đang lint sạch cả 2 flavor.
+      # Nếu sau này ai đó thêm lỗi lint, CI sẽ đỏ — đó là điều mong muốn, đừng hạ thành cảnh báo.
+      - name: Lint
+        run: ./gradlew lintTvDebug lintMobileDebug --stacktrace
+
+      - name: Tải lên APK debug
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-debug
+          path: app/build/outputs/apk/*/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Tải lên báo cáo test (kể cả khi fail)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Tải lên báo cáo lint (kể cả khi fail)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 14

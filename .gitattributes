@@ -1,0 +1,39 @@
+# Chuẩn hóa line ending — trước đây thiếu file này nên working tree bị CRLF hóa,
+# khiến `git diff` báo NGUYÊN FILE thay đổi (6.974 dòng nhiễu che 97 dòng thật)
+# và `git blame` gần như vô dụng.
+* text=auto eol=lf
+
+# Nguồn + cấu hình: luôn LF trong repo
+*.kt      text eol=lf
+*.kts     text eol=lf
+*.java    text eol=lf
+*.xml     text eol=lf
+*.pro     text eol=lf
+*.md      text eol=lf
+*.json    text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.toml    text eol=lf
+*.properties text eol=lf
+*.gradle  text eol=lf
+
+# Script phải giữ đúng eol của hệ điều hành đích
+*.bat     text eol=crlf
+gradlew   text eol=lf
+
+# Nhị phân — không đụng vào
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.webp    binary
+*.gif     binary
+*.ttf     binary
+*.otf     binary
+*.jar     binary
+*.keystore binary
+*.jks     binary
+
+# Ghi chú nội bộ — không đưa vào bản mã nguồn công khai (scripts/export-public.sh)
+CLAUDE.md         export-ignore
+ROADMAP.md        export-ignore
+docs/superpowers  export-ignore

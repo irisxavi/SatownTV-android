@@ -1,0 +1,25 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+/app/build
+
+# Kotlin daemon build logs
+.kotlin/
+
+# Ký release — TUYỆT ĐỐI không commit
+keystore.properties
+*.jks
+*.keystore
+
+# Sơ đồ do skill archify sinh ra
+.archify/
+
+# Chuỗi riêng tư mà scripts/export-public.sh chặn
+.private-denylist
