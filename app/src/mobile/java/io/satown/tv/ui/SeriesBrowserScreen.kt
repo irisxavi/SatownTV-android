@@ -447,8 +447,9 @@ private fun EpisodeRow(episode: Movie, onClick: () -> Unit, modifier: Modifier =
                     lineHeight = 16.sp,
                 )
             }
-            if (episode.runtimeMinutes != null) {
-                Text("${episode.runtimeMinutes} phút", fontSize = 10.sp, color = Muted.copy(alpha = 0.7f))
+            val meta = listOfNotNull(episode.runtimeMinutes?.let { "$it phút" }) + episode.mediaBadges
+            if (meta.isNotEmpty()) {
+                Text(meta.joinToString(" · "), fontSize = 10.sp, color = Muted.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -117,7 +117,7 @@ interface JellyfinService {
         @Header("X-Emby-Token") token: String,
         @Query("UserId") userId: String,
         @Query("SeasonId") seasonId: String,
-        @Query("Fields") fields: String = "Overview,UserData",
+        @Query("Fields") fields: String = "Overview,UserData,MediaStreams",
     ): ItemsResponse
 
     @POST("Sessions/Playing")

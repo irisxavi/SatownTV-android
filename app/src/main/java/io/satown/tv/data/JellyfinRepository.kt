@@ -619,6 +619,7 @@ private fun BaseItemDto.toMovie(serverUrl: String, token: String = ""): Movie {
         progress = userData?.playedPercentage?.toFloat()?.div(100f),
         playbackPositionTicks = userData?.playbackPositionTicks,
         seriesId = seriesId,
+        mediaBadges = mediaStreams?.let(::mediaBadges) ?: emptyList(),
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
         genres = genres ?: emptyList(),

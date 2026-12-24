@@ -42,6 +42,16 @@ data class MediaStream(
     @SerialName("IsExternal") val isExternal: Boolean = false,
     @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
     @SerialName("DeliveryMethod") val deliveryMethod: String? = null, // "External", "Embed", etc.
+    // Thông số hình/tiếng cho màn chi tiết (xem MediaInfo.kt)
+    @SerialName("Width") val width: Int? = null,
+    @SerialName("Height") val height: Int? = null,
+    @SerialName("BitDepth") val bitDepth: Int? = null,
+    @SerialName("AverageFrameRate") val averageFrameRate: Float? = null,
+    @SerialName("RealFrameRate") val realFrameRate: Float? = null,
+    @SerialName("VideoRangeType") val videoRangeType: String? = null, // "SDR", "HDR10", "DOVIWithHDR10"…
+    @SerialName("Channels") val channels: Int? = null,
+    @SerialName("Profile") val profile: String? = null,
+    @SerialName("AudioSpatialFormat") val audioSpatialFormat: String? = null, // "DolbyAtmos", "DTSX"
 )
 
 @Serializable
@@ -49,6 +59,7 @@ data class MediaSource(
     @SerialName("Id") val id: String = "",
     @SerialName("Container") val container: String? = null,
     @SerialName("Bitrate") val bitrate: Long? = null,
+    @SerialName("Size") val size: Long? = null,
     @SerialName("DirectStreamUrl") val directStreamUrl: String? = null,
     @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
     @SerialName("SupportsDirectPlay") val supportsDirectPlay: Boolean = false,
@@ -146,6 +157,8 @@ data class BaseItemDto(
     @SerialName("Genres") val genres: List<String>? = null,
     @SerialName("UserData") val userData: UserData? = null,
     @SerialName("Chapters") val chapters: List<ChapterDto>? = null,
+    // Chỉ có khi xin Fields=MediaStreams (danh sách tập)
+    @SerialName("MediaStreams") val mediaStreams: List<MediaStream>? = null,
     // Server trả mặc định (không cần Fields). Gắn vào URL ảnh để được cache dài hạn — xem imageTagParam.
     @SerialName("ImageTags") val imageTags: Map<String, String>? = null,
     @SerialName("BackdropImageTags") val backdropImageTags: List<String>? = null,

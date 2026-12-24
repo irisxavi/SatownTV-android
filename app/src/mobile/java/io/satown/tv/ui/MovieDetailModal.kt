@@ -77,6 +77,7 @@ fun MovieDetailModal(vm: HomeViewModel) {
     val movie = vm.detailMovie.collectAsState().value ?: return
     val similar by vm.similarItems.collectAsState()
     val cast by vm.cast.collectAsState()
+    val mediaInfo by vm.detailMediaInfo.collectAsState()
     val watchlist by vm.watchlist.collectAsState()
     val inWatchlist = watchlist.any { it.id == movie.id } || movie.isFavorite
     val isPlayed = movie.isPlayed
@@ -276,6 +277,7 @@ fun MovieDetailModal(vm: HomeViewModel) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
+            mediaInfo?.let { MediaInfoSection(it) }
 
             Spacer(Modifier.height(12.dp))
 
@@ -496,5 +498,35 @@ private fun CastAvatar(member: io.satown.tv.data.CastMember, size: androidx.comp
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+/** Nhãn 4K/HDR/Dolby + hai dòng thông số của file gốc. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun MediaInfoSection(info: io.satown.tv.data.MediaInfo) {
+    Column(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            info.badges.forEach { badge ->
+                Text(
+                    badge,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+        info.video?.let { Text("Hình ảnh: $it", fontSize = 12.sp, lineHeight = 16.sp, color = Muted) }
+        info.audio?.let { Text("Âm thanh: $it", fontSize = 12.sp, lineHeight = 16.sp, color = Muted) }
     }
 }

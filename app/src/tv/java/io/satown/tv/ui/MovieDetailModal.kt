@@ -63,6 +63,7 @@ fun MovieDetailModal(vm: HomeViewModel) {
     val movie = vm.detailMovie.collectAsState().value ?: return
     val similar by vm.similarItems.collectAsState()
     val cast by vm.cast.collectAsState()
+    val mediaInfo by vm.detailMediaInfo.collectAsState()
     val watchlist by vm.watchlist.collectAsState()
     val inWatchlist = watchlist.any { it.id == movie.id } || movie.isFavorite
     val isPlayed = movie.isPlayed
@@ -176,15 +177,30 @@ fun MovieDetailModal(vm: HomeViewModel) {
                                 color = TextSecondary,
                             )
                         }
-                        // 4K HDR badge
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(GlassCard)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        ) {
-                            Text("HD", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                        mediaInfo?.badges?.forEach { badge ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(GlassCard)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary, maxLines = 1)
+                            }
                         }
+                    }
+                    listOfNotNull(
+                        mediaInfo?.video?.let { "Hình ảnh: $it" },
+                        mediaInfo?.audio?.let { "Âm thanh: $it" },
+                    ).forEach { line ->
+                        Text(
+                            line,
+                            fontSize = 12.sp,
+                            color = Muted,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
                     }
 
                     Spacer(Modifier.height(14.dp))

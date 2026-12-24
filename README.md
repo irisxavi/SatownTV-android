@@ -20,6 +20,7 @@ Custom Jellyfin media client viết bằng Jetpack Compose, có hai flavor: **`t
 | Phụ đề chính + phụ song song, chỉnh style, offset thời gian riêng từng phim | có | có |
 | Chọn audio track, chất lượng video, tốc độ phát (Mobile) | có | có |
 | Tab **Phân cảnh** (lưới ảnh chương, bấm để tua tới) | có | có |
+| Thông số hình ảnh và âm thanh (4K, HDR, Dolby, DTS…) trong chi tiết phim và danh sách tập | có | có |
 | Tab **Diễn viên** trong chi tiết phim, bấm để xem các phim của người đó | có | có |
 | **Đánh dấu đã xem** trên tập, nút **Xem tiếp** theo tập đang dở | có | có |
 | Bỏ qua Intro/Credits, tự chuyển tập kế tiếp | có | có |

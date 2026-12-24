@@ -225,6 +225,10 @@ class HomeViewModel(
     private val _detailAudioTracks = MutableStateFlow<List<MediaStream>>(emptyList())
     val detailAudioTracks: StateFlow<List<MediaStream>> = _detailAudioTracks.asStateFlow()
 
+    /** Thông số hình/tiếng của phim đang mở chi tiết; null = chưa tải xong hoặc là phim bộ. */
+    private val _detailMediaInfo = MutableStateFlow<io.satown.tv.data.MediaInfo?>(null)
+    val detailMediaInfo: StateFlow<io.satown.tv.data.MediaInfo?> = _detailMediaInfo.asStateFlow()
+
     private val _detailSubtitleTracks = MutableStateFlow<List<MediaStream>>(emptyList())
     val detailSubtitleTracks: StateFlow<List<MediaStream>> = _detailSubtitleTracks.asStateFlow()
 
@@ -742,6 +746,7 @@ class HomeViewModel(
         _cast.value = emptyList()
         castJob = viewModelScope.launch { _cast.value = repo.getCast(movie.id) }
         _detailAudioTracks.value = emptyList()
+        _detailMediaInfo.value = null
         _detailSubtitleTracks.value = emptyList()
         viewModelScope.launch {
             _similarItems.value = repo.getSimilarItems(movie.id)
@@ -750,8 +755,11 @@ class HomeViewModel(
         if (movie.type != "Series") {
             viewModelScope.launch {
                 val info = repo.getPlaybackInfo(movie.id)
+                // Đã mở phim khác trong lúc chờ → bỏ, không thì thông số/track của phim này đè lên phim kia
+                if (_detailMovie.value?.id != movie.id) return@launch
                 val source = info?.mediaSources?.firstOrNull()
                 val streams = source?.mediaStreams ?: emptyList()
+                _detailMediaInfo.value = io.satown.tv.data.mediaInfoOf(source)
                 val subs = streams.filter { it.type == "Subtitle" && isTextSubtitle(it.codec) }
                 _detailAudioTracks.value = streams.filter { it.type == "Audio" }
                 _detailSubtitleTracks.value = subs
@@ -769,6 +777,7 @@ class HomeViewModel(
         castJob?.cancel()
         _cast.value = emptyList()
         _detailAudioTracks.value = emptyList()
+        _detailMediaInfo.value = null
         _detailSubtitleTracks.value = emptyList()
     }
 
