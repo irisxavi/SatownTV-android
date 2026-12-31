@@ -2,19 +2,34 @@ package io.satown.tv.data
 
 import io.satown.tv.data.jellyfin.MediaSource
 import io.satown.tv.data.jellyfin.MediaStream
+import kotlinx.serialization.Serializable
 import java.util.Locale
 
 /**
  * Thông tin hình/tiếng của file gốc cho màn chi tiết. [badges] = nhãn ngắn (4K, HDR10, DD+ Atmos 5.1),
  * [video]/[audio] = dòng đầy đủ. Mọi trường server không trả thì bỏ qua, KHÔNG đoán.
  */
-data class MediaInfo(val badges: List<String>, val video: String?, val audio: String?)
+@Serializable
+data class MediaInfo(
+    val badges: List<String>,
+    val video: String?,
+    val audio: String?,
+    /** Đủ mọi track, dùng cho mục "Ngôn ngữ". */
+    val audioTracks: List<String> = emptyList(),
+    val subtitles: List<String> = emptyList(),
+    /** "CC" khi có phụ đề, "SDH" khi có bản cho người khiếm thính. */
+    val captionBadges: List<String> = emptyList(),
+)
 
 /** Số track tiếng liệt kê trước khi gộp thành "+N". */
 private const val MAX_AUDIO_TRACKS = 3
 
 fun mediaInfoOf(source: MediaSource?): MediaInfo? {
-    val streams = source?.mediaStreams ?: return null
+    if (source == null) return null
+    return mediaInfoOf(source.mediaStreams, source.bitrate, source.size)
+}
+
+fun mediaInfoOf(streams: List<MediaStream>, bitrate: Long? = null, size: Long? = null): MediaInfo? {
     val video = streams.firstOrNull { it.type == "Video" }
     val audios = streams.filter { it.type == "Audio" }
     if (video == null && audios.isEmpty()) return null
@@ -24,8 +39,8 @@ fun mediaInfoOf(source: MediaSource?): MediaInfo? {
         videoCodecLabel(video)?.let { c -> video?.bitDepth?.let { "$c $it-bit" } ?: c },
         rangeLabel(video),
         (video?.averageFrameRate ?: video?.realFrameRate)?.takeIf { it > 0f }?.let { "${trimmed(it.toDouble(), 3)} fps" },
-        source.bitrate?.takeIf { it > 0 }?.let { "${trimmed(it / 1_000_000.0, 1)} Mbps" },
-        source.size?.takeIf { it > 0 }?.let { "${trimmed(it / 1_000_000_000.0, 1)} GB" },
+        bitrate?.takeIf { it > 0 }?.let { "${trimmed(it / 1_000_000.0, 1)} Mbps" },
+        size?.takeIf { it > 0 }?.let { "${trimmed(it / 1_000_000_000.0, 1)} GB" },
     ).joinToString(" · ")
 
     val tracks = audios.mapNotNull { a ->
@@ -34,8 +49,22 @@ fun mediaInfoOf(source: MediaSource?): MediaInfo? {
     val extra = tracks.size - MAX_AUDIO_TRACKS
     val audioLine = tracks.take(MAX_AUDIO_TRACKS).joinToString(", ") + if (extra > 0) " +$extra" else ""
 
-    return MediaInfo(mediaBadges(streams), videoLine.ifBlank { null }, audioLine.ifBlank { null })
+    val subs = streams.filter { it.type == "Subtitle" }
+    return MediaInfo(
+        badges = mediaBadges(streams),
+        video = videoLine.ifBlank { null },
+        audio = audioLine.ifBlank { null },
+        audioTracks = tracks,
+        subtitles = subs.mapNotNull { s ->
+            (languageLabel(s.language) ?: s.displayTitle?.takeIf { it.isNotBlank() })
+                ?.let { if (isSdh(s) && !it.contains("SDH")) "$it (SDH)" else it }
+        }.distinct(),
+        captionBadges = listOfNotNull("CC".takeIf { subs.isNotEmpty() }, "SDH".takeIf { subs.any(::isSdh) }),
+    )
 }
+
+private fun isSdh(sub: MediaStream): Boolean =
+    sub.isHearingImpaired || sub.displayTitle.orEmpty().contains("SDH")
 
 /** Độ phân giải · dải màu · tiếng của track mặc định. */
 fun mediaBadges(streams: List<MediaStream>): List<String> {

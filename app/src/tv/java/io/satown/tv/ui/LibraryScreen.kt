@@ -58,7 +58,6 @@ fun LibraryScreen(vm: HomeViewModel, onBack: () -> Unit) {
     val movies by vm.libraryMovies.collectAsState()
     val series by vm.librarySeries.collectAsState()
     val loading by vm.libraryLoading.collectAsState()
-    val detailMovie by vm.detailMovie.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var genreFilter by remember { mutableStateOf<String?>(null) }
@@ -175,10 +174,6 @@ fun LibraryScreen(vm: HomeViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-        }
-
-        if (detailMovie != null) {
-            MovieDetailModal(vm = vm)
         }
     }
 }

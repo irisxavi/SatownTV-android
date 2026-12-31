@@ -23,7 +23,9 @@ data class Movie(
     val communityRating: Double? = null,
     val isFavorite: Boolean = false,
     val isPlayed: Boolean = false,
-    val mediaBadges: List<String> = emptyList(), // "1080p", "HDR10", "AAC 2.0" — chỉ danh sách tập có
+    val mediaInfo: MediaInfo? = null,  // chỉ danh sách tập có (getEpisodes xin Fields=MediaStreams)
+    val logoUrl: String? = null,       // ảnh logo tên phim (nền trong suốt), null nếu server không có
+    val episodeName: String? = null,   // tên riêng của tập; `title` của tập là "Tên phim - Tập N"
 )
 
 @Serializable

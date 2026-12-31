@@ -186,6 +186,29 @@ interface JellyfinService {
         @Query("Fields") fields: String = "UserData",
     ): BaseItemDto
 
+    @GET("Items/{itemId}/LocalTrailers")
+    suspend fun getLocalTrailers(
+        @Path("itemId") itemId: String,
+        @Header("X-Emby-Token") token: String,
+        @Query("userId") userId: String,
+    ): List<BaseItemDto>
+
+    @GET("Items/{itemId}/SpecialFeatures")
+    suspend fun getSpecialFeatures(
+        @Path("itemId") itemId: String,
+        @Header("X-Emby-Token") token: String,
+        @Query("userId") userId: String,
+    ): List<BaseItemDto>
+
+    /** Tập kế tiếp của một phim bộ — dùng để mở đúng mùa đang xem dở. */
+    @GET("Shows/NextUp")
+    suspend fun getNextUp(
+        @Header("X-Emby-Token") token: String,
+        @Query("UserId") userId: String,
+        @Query("SeriesId") seriesId: String,
+        @Query("Limit") limit: Int = 1,
+    ): ItemsResponse
+
     @POST("Items/{itemId}/PlaybackInfo")
     suspend fun getPlaybackInfo(
         @Path("itemId") itemId: String,

@@ -544,14 +544,16 @@ fun PlayerScreen(
     // OnBackPressedDispatcher. Nhánh `Key.Back` cũ ở đây là CODE CHẾT; PlayerScreen lại là màn DUY
     // NHẤT thiếu BackHandler (SearchOverlay, MovieDetailModal, AllMoviesScreen đều có), nên Back rơi
     // xuống Activity xử lý mặc định → đang tắt panel/nút trên player là văng thẳng ra ngoài.
-    BackHandler {
+    val handleBack = {
         when {
+            playerError != null -> onBack() // màn lỗi che mất hộp thoại "dừng phát?" → Back tưởng như liệt
             confirmStop -> confirmStop = false
             trackPanel != null -> { trackPanel = null; showControls = true }
             showControls -> showControls = false
             else -> confirmStop = true
         }
     }
+    BackHandler { handleBack() }
 
     // ── Root container ────────────────────────────────────────
     Box(
@@ -571,6 +573,12 @@ fun PlayerScreen(
                 false
             }
             .onKeyEvent { event ->
+                // Máy nào CÓ đưa Back tới Compose (emulator) thì Compose dùng nó để đẩy focus từ nút
+                // ra khung này, nên lần bấm đầu tưởng như liệt. Nhận luôn ở đây, BackHandler lo phần còn lại.
+                if (event.key == Key.Back) {
+                    if (event.type == KeyEventType.KeyUp) handleBack()
+                    return@onKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 // Hộp thoại xác nhận đang mở: KHÔNG được nuốt phím nào, để trái/phải còn chuyển
                 // focus giữa "Dừng phát" và "Tiếp tục xem", và OK còn bấm được nút. Thiếu guard này

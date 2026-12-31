@@ -67,7 +67,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountSheet(vm: HomeViewModel, onDismiss: () -> Unit) {
+fun AccountSheet(vm: HomeViewModel, selectedTab: Int, onTab: (Int) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
@@ -77,11 +77,8 @@ fun AccountSheet(vm: HomeViewModel, onDismiss: () -> Unit) {
 
     val watchlist by vm.watchlist.collectAsState()
     val watchlistLoading by vm.watchlistLoading.collectAsState()
-    val detailMovie by vm.detailMovie.collectAsState()
     val cacheLastUpdatedMs by vm.cacheLastUpdatedMs.collectAsState()
     val isRefreshing by vm.isRefreshing.collectAsState()
-
-    var selectedTab by remember { mutableIntStateOf(0) }
 
     // Load watchlist when sheet opens
     LaunchedEffect(Unit) { vm.loadWatchlist() }
@@ -135,12 +132,12 @@ fun AccountSheet(vm: HomeViewModel, onDismiss: () -> Unit) {
             ) {
                 Tab(
                     selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
+                    onClick = { onTab(0) },
                     text = { Text("Tài khoản", fontSize = 13.sp) },
                 )
                 Tab(
                     selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
+                    onClick = { onTab(1) },
                     text = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Bookmark, null, modifier = Modifier.size(14.dp))
@@ -156,13 +153,13 @@ fun AccountSheet(vm: HomeViewModel, onDismiss: () -> Unit) {
                 )
                 Tab(
                     selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
+                    onClick = { onTab(2) },
                     text = { Text("Yêu cầu", fontSize = 13.sp) },
                 )
                 if (vm.downloadRepo != null) {
                     Tab(
                         selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
+                        onClick = { onTab(3) },
                         text = { Text("Tải về", fontSize = 13.sp) },
                     )
                 }
@@ -340,11 +337,6 @@ fun AccountSheet(vm: HomeViewModel, onDismiss: () -> Unit) {
                 }
             }
         }
-    }
-
-    // Show detail modal on top of account sheet if user taps a watchlist item
-    if (detailMovie != null) {
-        MovieDetailModal(vm = vm)
     }
 }
 

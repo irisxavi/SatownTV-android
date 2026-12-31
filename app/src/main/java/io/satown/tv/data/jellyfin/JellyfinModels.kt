@@ -51,6 +51,7 @@ data class MediaStream(
     @SerialName("VideoRangeType") val videoRangeType: String? = null, // "SDR", "HDR10", "DOVIWithHDR10"…
     @SerialName("Channels") val channels: Int? = null,
     @SerialName("Profile") val profile: String? = null,
+    @SerialName("IsHearingImpaired") val isHearingImpaired: Boolean = false, // phụ đề SDH
     @SerialName("AudioSpatialFormat") val audioSpatialFormat: String? = null, // "DolbyAtmos", "DTSX"
 )
 
@@ -166,6 +167,21 @@ data class BaseItemDto(
     // Chỉ có khi request Fields=ItemCounts trên chính item Person — số phim có người này trong thư viện.
     @SerialName("MovieCount") val movieCount: Int? = null,
     @SerialName("SeriesCount") val seriesCount: Int? = null,
+    @SerialName("Studios") val studios: List<NamedDto>? = null,
+    @SerialName("ProductionLocations") val productionLocations: List<String>? = null,
+    @SerialName("RemoteTrailers") val remoteTrailers: List<TrailerDto>? = null,
+    @SerialName("LocalTrailerCount") val localTrailerCount: Int? = null,
+    @SerialName("SpecialFeatureCount") val specialFeatureCount: Int? = null,
+)
+
+@Serializable
+data class NamedDto(@SerialName("Name") val name: String = "")
+
+/** Trailer trên mạng (thường là YouTube). */
+@Serializable
+data class TrailerDto(
+    @SerialName("Url") val url: String? = null,
+    @SerialName("Name") val name: String? = null,
 )
 
 @Serializable

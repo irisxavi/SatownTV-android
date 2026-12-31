@@ -94,6 +94,7 @@ fun FeaturedHero(
             onPlay = { onPlay(movie) },
             modifier = Modifier
                 .fillMaxSize()
+                .rememberedFocus()
                 .focusRequester(focusRequester)
                 .focusProperties { upFocus?.let { up = it } }
                 .onPreviewKeyEvent { event ->

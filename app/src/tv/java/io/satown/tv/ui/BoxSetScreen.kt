@@ -58,11 +58,9 @@ fun BoxSetScreen(vm: HomeViewModel, onBack: () -> Unit) {
     val selected by vm.selectedBoxSet.collectAsState()
     val children by vm.boxsetChildren.collectAsState()
     val childrenLoading by vm.boxsetChildrenLoading.collectAsState()
-    val detailMovie by vm.detailMovie.collectAsState()
 
     BackHandler {
         when {
-            detailMovie != null -> vm.closeDetail()
             selected != null -> vm.closeBoxSetDetail()
             else -> onBack()
         }
@@ -121,10 +119,6 @@ fun BoxSetScreen(vm: HomeViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-        }
-
-        if (detailMovie != null) {
-            MovieDetailModal(vm = vm)
         }
     }
 }

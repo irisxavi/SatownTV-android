@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.satown.tv.data.Chapter
 import io.satown.tv.data.ContentRow
 import io.satown.tv.data.ContentType
+import io.satown.tv.data.DetailExtras
 import io.satown.tv.data.DownloadRepository
 import io.satown.tv.data.JellyfinRepository
 import io.satown.tv.data.defaultSubtitleIndexFor
@@ -25,6 +26,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,15 +108,14 @@ class HomeViewModel(
     private val _detailMovie = MutableStateFlow<Movie?>(null)
     val detailMovie: StateFlow<Movie?> = _detailMovie.asStateFlow()
 
-    private val _similarItems = MutableStateFlow<List<Movie>>(emptyList())
-    val similarItems: StateFlow<List<Movie>> = _similarItems.asStateFlow()
-
-    // Diễn viên của phim đang mở chi tiết (chỉ người có >= 2 phim trong thư viện).
-    private val _cast = MutableStateFlow<List<io.satown.tv.data.CastMember>>(emptyList())
-    val cast: StateFlow<List<io.satown.tv.data.CastMember>> = _cast.asStateFlow()
-    // Giữ Job để HUỶ khi mở phim khác: chuỗi bấm diễn viên → phim → diễn viên mở chi tiết liên tục,
-    // kết quả của phim trước về muộn sẽ ghi đè phim sau (cùng loại lỗi đã sửa cho _chapters).
-    private var castJob: kotlinx.coroutines.Job? = null
+    /**
+     * Phần nạp thêm của màn chi tiết, theo id. Khoá theo id chứ không giữ "của phim đang mở": kết quả
+     * về muộn của phim trước chỉ rơi vào ô của chính nó, và phim lẻ mở đè lên màn phim bộ rồi đóng lại
+     * thì màn phim bộ bên dưới vẫn còn nguyên dữ liệu.
+     */
+    private val _detailExtras = MutableStateFlow<Map<String, DetailExtras>>(emptyMap())
+    val detailExtras: StateFlow<Map<String, DetailExtras>> = _detailExtras.asStateFlow()
+    private var seriesJob: kotlinx.coroutines.Job? = null
     private var personJob: kotlinx.coroutines.Job? = null
 
     // Playback
@@ -221,17 +222,6 @@ class HomeViewModel(
     private val _subtitleTracks = MutableStateFlow<List<MediaStream>>(emptyList())
     val subtitleTracks: StateFlow<List<MediaStream>> = _subtitleTracks.asStateFlow()
 
-    // Tracks được fetch sớm khi mở detail — dùng cho Audio/Sub picker trên detail screen
-    private val _detailAudioTracks = MutableStateFlow<List<MediaStream>>(emptyList())
-    val detailAudioTracks: StateFlow<List<MediaStream>> = _detailAudioTracks.asStateFlow()
-
-    /** Thông số hình/tiếng của phim đang mở chi tiết; null = chưa tải xong hoặc là phim bộ. */
-    private val _detailMediaInfo = MutableStateFlow<io.satown.tv.data.MediaInfo?>(null)
-    val detailMediaInfo: StateFlow<io.satown.tv.data.MediaInfo?> = _detailMediaInfo.asStateFlow()
-
-    private val _detailSubtitleTracks = MutableStateFlow<List<MediaStream>>(emptyList())
-    val detailSubtitleTracks: StateFlow<List<MediaStream>> = _detailSubtitleTracks.asStateFlow()
-
     // Series browser
     private val _seriesMovie = MutableStateFlow<Movie?>(null)
     val seriesMovie: StateFlow<Movie?> = _seriesMovie.asStateFlow()
@@ -241,6 +231,9 @@ class HomeViewModel(
 
     private val _episodes = MutableStateFlow<List<Movie>>(emptyList())
     val episodes: StateFlow<List<Movie>> = _episodes.asStateFlow()
+
+    private val _selectedSeasonId = MutableStateFlow<String?>(null)
+    val selectedSeasonId: StateFlow<String?> = _selectedSeasonId.asStateFlow()
 
     private val _episodesLoading = MutableStateFlow(false)
     val episodesLoading: StateFlow<Boolean> = _episodesLoading.asStateFlow()
@@ -315,7 +308,8 @@ class HomeViewModel(
 
     fun toggleWatchlist(movie: Movie) {
         viewModelScope.launch {
-            val inList = _watchlist.value.any { it.id == movie.id }
+            // isFavorite: danh sách Xem sau chưa nạp thì vẫn phải biết là đang lưu để BỎ, không thêm lại
+            val inList = movie.isFavorite || _watchlist.value.any { it.id == movie.id }
             if (inList) {
                 repo.removeFavorite(movie.id)
                 _watchlist.value = _watchlist.value.filter { it.id != movie.id }
@@ -323,11 +317,15 @@ class HomeViewModel(
                 repo.addFavorite(movie.id)
                 _watchlist.value = listOf(movie.copy(isFavorite = true)) + _watchlist.value
             }
-            // Also update detailMovie state if it's the same item
-            if (_detailMovie.value?.id == movie.id) {
-                _detailMovie.value = _detailMovie.value?.copy(isFavorite = !inList)
-            }
+            updateOpenItem(movie.id) { it.copy(isFavorite = !inList) }
         }
+    }
+
+    /** Sửa item đang mở chi tiết (phim lẻ, phim bộ hoặc tập trong danh sách) mà không phải nạp lại. */
+    private fun updateOpenItem(id: String, change: (Movie) -> Movie) {
+        _detailMovie.update { if (it?.id == id) change(it) else it }
+        _seriesMovie.update { if (it?.id == id) change(it) else it }
+        _episodes.update { list -> list.map { if (it.id == id) change(it) else it } }
     }
 
     // Job của lần fetch mediaSegments/chapters gần nhất — PHẢI huỷ trước khi launch job mới và
@@ -370,10 +368,12 @@ class HomeViewModel(
         viewModelScope.launch {
             val nowPlayed = !movie.isPlayed
             if (nowPlayed) repo.markPlayed(movie.id) else repo.unmarkPlayed(movie.id)
-            // Cập nhật detailMovie nếu đang xem
-            if (_detailMovie.value?.id == movie.id) {
-                _detailMovie.value = _detailMovie.value?.copy(isPlayed = nowPlayed)
-            }
+            // Đổi dấu đã xem ở cả hai chiều đều xoá vị trí đang dở trên server
+            updateOpenItem(movie.id) { it.copy(isPlayed = nowPlayed, progress = null, playbackPositionTicks = null) }
+            // Đánh dấu cả phim bộ thì mọi tập đổi theo
+            val series = _seriesMovie.value
+            val season = _selectedSeasonId.value
+            if (series?.id == movie.id && season != null) refreshEpisodes(series.id, season)
             // Loại khỏi row "Mới nhất" nếu mark played
             val current = _uiState.value
             if (nowPlayed && current is HomeUiState.Ready) {
@@ -400,6 +400,7 @@ class HomeViewModel(
             val films = repo.getFilmsWithPerson(member.id)
             if (films.isEmpty()) return@launch
             closeDetail()
+            closeSeries()
             openViewAll(io.satown.tv.data.ContentRow(title = "Phim có ${member.name}", items = films))
         }
     }
@@ -475,25 +476,31 @@ class HomeViewModel(
 
     fun openSeries(movie: Movie) {
         closeDetail()
+        closeSeries()
         _seriesMovie.value = movie
-        _seasons.value = emptyList()
-        _episodes.value = emptyList()
         _episodesLoading.value = true
-        viewModelScope.launch {
+        loadExtras(movie)
+        seriesJob = viewModelScope.launch {
+            // Mở đúng mùa đang xem dở. Server chậm/không hỗ trợ thì lấy mùa đầu.
+            val nextUp = async { kotlinx.coroutines.withTimeoutOrNull(3_000) { repo.getNextUpSeason(movie.id) } }
             val seasonList = repo.getSeasons(movie.id)
             _seasons.value = seasonList
-            // Auto-load first season's episodes
-            val firstSeason = seasonList.firstOrNull()
-            if (firstSeason != null) {
-                _episodes.value = repo.getEpisodes(movie.id, firstSeason.id)
-            }
+            val nextIndex = nextUp.await()
+            val season = seasonList.firstOrNull { it.index != null && it.index == nextIndex }
+                ?: seasonList.firstOrNull { (it.index ?: 0) > 0 } // mùa 0 = tập đặc biệt
+                ?: seasonList.firstOrNull()
+            _selectedSeasonId.value = season?.id
+            if (season != null) _episodes.value = repo.getEpisodes(movie.id, season.id)
             _episodesLoading.value = false
         }
     }
 
     fun loadEpisodes(seriesId: String, seasonId: String) {
+        seriesJob?.cancel() // đổi mùa liên tiếp → chỉ mùa bấm sau cùng thắng
+        _selectedSeasonId.value = seasonId
+        _episodes.value = emptyList()
         _episodesLoading.value = true
-        viewModelScope.launch {
+        seriesJob = viewModelScope.launch {
             _episodes.value = repo.getEpisodes(seriesId, seasonId)
             _episodesLoading.value = false
         }
@@ -503,7 +510,7 @@ class HomeViewModel(
     fun refreshEpisodes(seriesId: String, seasonId: String) {
         viewModelScope.launch {
             val fresh = repo.getEpisodes(seriesId, seasonId)
-            if (fresh.isNotEmpty()) _episodes.value = fresh
+            if (fresh.isNotEmpty() && _selectedSeasonId.value == seasonId) _episodes.value = fresh
         }
     }
 
@@ -529,9 +536,13 @@ class HomeViewModel(
     }
 
     fun closeSeries() {
+        seriesJob?.cancel()
         _seriesMovie.value = null
         _seasons.value = emptyList()
+        _selectedSeasonId.value = null
         _episodes.value = emptyList()
+        _episodesLoading.value = false
+        if (_detailMovie.value == null) _detailExtras.value = emptyMap()
     }
 
     // Search
@@ -739,46 +750,60 @@ class HomeViewModel(
         }
     }
 
+    /** Mở chi tiết. Phim bộ có màn riêng (kèm danh sách tập) nên rẽ sang [openSeries]. */
     fun openDetail(movie: Movie) {
+        if (movie.type == "Series") return openSeries(movie)
         _detailMovie.value = movie
-        _similarItems.value = emptyList()
-        castJob?.cancel()
-        _cast.value = emptyList()
-        castJob = viewModelScope.launch { _cast.value = repo.getCast(movie.id) }
-        _detailAudioTracks.value = emptyList()
-        _detailMediaInfo.value = null
-        _detailSubtitleTracks.value = emptyList()
-        viewModelScope.launch {
-            _similarItems.value = repo.getSimilarItems(movie.id)
-        }
+        loadExtras(movie)
         // Fetch tracks song song — sẵn sàng cho Audio/Sub picker
-        if (movie.type != "Series") {
-            viewModelScope.launch {
-                val info = repo.getPlaybackInfo(movie.id)
-                // Đã mở phim khác trong lúc chờ → bỏ, không thì thông số/track của phim này đè lên phim kia
-                if (_detailMovie.value?.id != movie.id) return@launch
-                val source = info?.mediaSources?.firstOrNull()
-                val streams = source?.mediaStreams ?: emptyList()
-                _detailMediaInfo.value = io.satown.tv.data.mediaInfoOf(source)
-                val subs = streams.filter { it.type == "Subtitle" && isTextSubtitle(it.codec) }
-                _detailAudioTracks.value = streams.filter { it.type == "Audio" }
-                _detailSubtitleTracks.value = subs
-                // Warm sub mặc định NGAY khi mở detail → Jellyfin trích xuất sẵn, bấm Play sub có liền
-                // (thay vì chờ ffmpeg tách sub lúc phát — chậm nhất với phim đang xem dở có sub nhúng).
-                val mediaSourceId = source?.id?.replace("-", "") ?: movie.id.replace("-", "")
-                warmDefaultSub(movie.id, movie.seriesId, mediaSourceId, subs)
+        viewModelScope.launch {
+            val source = repo.getPlaybackInfo(movie.id)?.mediaSources?.firstOrNull()
+            val streams = source?.mediaStreams ?: emptyList()
+            val subs = streams.filter { it.type == "Subtitle" && isTextSubtitle(it.codec) }
+            updateExtras(movie.id) {
+                it.copy(
+                    mediaInfo = io.satown.tv.data.mediaInfoOf(source),
+                    audioTracks = streams.filter { s -> s.type == "Audio" },
+                    subtitleTracks = subs,
+                )
             }
+            if (_detailMovie.value?.id != movie.id) return@launch
+            // Warm sub mặc định NGAY khi mở detail → Jellyfin trích xuất sẵn, bấm Play sub có liền
+            // (thay vì chờ ffmpeg tách sub lúc phát — chậm nhất với phim đang xem dở có sub nhúng).
+            val mediaSourceId = source?.id?.replace("-", "") ?: movie.id.replace("-", "")
+            warmDefaultSub(movie.id, movie.seriesId, mediaSourceId, subs)
+        }
+    }
+
+    private fun updateExtras(id: String, change: (DetailExtras) -> DetailExtras) {
+        _detailExtras.update { it + (id to change(it[id] ?: DetailExtras())) }
+    }
+
+    private fun loadExtras(movie: Movie) {
+        viewModelScope.launch {
+            val similar = repo.getSimilarItems(movie.id)
+            updateExtras(movie.id) { it.copy(similar = similar) }
+        }
+        viewModelScope.launch {
+            val details = repo.getItemDetails(movie.id) ?: return@launch
+            // Item trong danh sách/cache có thể cũ (thiếu logo, sai tiến độ) → thay bằng bản vừa lấy
+            updateOpenItem(movie.id) { details.item }
+            updateExtras(movie.id) {
+                it.copy(
+                    trailers = details.extras.trailers,
+                    features = details.extras.features,
+                    studios = details.extras.studios,
+                    countries = details.extras.countries,
+                )
+            }
+            val cast = repo.getCast(details.people)
+            updateExtras(movie.id) { it.copy(cast = cast) }
         }
     }
 
     fun closeDetail() {
         _detailMovie.value = null
-        _similarItems.value = emptyList()
-        castJob?.cancel()
-        _cast.value = emptyList()
-        _detailAudioTracks.value = emptyList()
-        _detailMediaInfo.value = null
-        _detailSubtitleTracks.value = emptyList()
+        if (_seriesMovie.value == null) _detailExtras.value = emptyMap()
     }
 
     // --- Playback ---
@@ -806,9 +831,9 @@ class HomeViewModel(
 
     fun dismissResumePrompt() { _resumePrompt.value = null }
 
-    fun play(movie: Movie, preSelectedAudioIndex: Int? = null, preSelectedSubIndex: Int? = null, fromStart: Boolean = false) {
+    fun play(movie: Movie, preSelectedAudioIndex: Int? = null, preSelectedSubIndex: Int? = null, fromStart: Boolean = false, keepDetail: Boolean = false) {
         _resumePrompt.value = null
-        closeDetail()
+        if (!keepDetail) closeDetail() // trailer/nội dung thêm: xem xong quay lại đúng màn chi tiết
         _nowPlayingTitle.value = movie.title
         _nowPlayingRating.value = movie.rating
         _localAudioLanguage.value = null // chỉ dùng cho phát offline

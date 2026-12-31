@@ -229,15 +229,63 @@ class JellyfinRepository(private val session: JellyfinSession) {
             service.getSimilarItems(itemId, session.token).items.map { it.toMovie(session.serverUrl, session.token) }.filterPlayable()
         }.getOrDefault(emptyList())
 
-    /**
-     * Diễn viên của item, CHỈ giữ người có >= 2 phim trong thư viện (xem [castWithOtherFilms]).
-     * 2 request bất kể phim có bao nhiêu diễn viên: People của item, rồi ItemCounts của đúng các
-     * người đó. Rỗng khi server lỗi / item không có dữ liệu.
-     */
-    suspend fun getCast(itemId: String): List<CastMember> =
+    /** Item mới nhất từ server + các mục phụ nằm sẵn trong nó; [people] để gọi tiếp [getCast]. */
+    data class ItemDetails(val item: Movie, val extras: DetailExtras, val people: List<io.satown.tv.data.jellyfin.PersonDto>)
+
+    suspend fun getItemDetails(itemId: String): ItemDetails? =
         runCatching {
-            val actors = service.getItem(session.userId, itemId, session.token, fields = "People")
-                .people.orEmpty()
+            val dto = service.getItem(
+                session.userId, itemId, session.token,
+                fields = "Overview,Genres,People,Studios,ProductionLocations,RemoteTrailers",
+            )
+            val item = dto.toMovie(session.serverUrl, session.token)
+            // Count = 0 thì khỏi hỏi; null (server không trả) thì vẫn hỏi
+            val (local, features) = coroutineScope {
+                val t = async {
+                    if (dto.localTrailerCount == 0) emptyList()
+                    else runCatching { service.getLocalTrailers(itemId, session.token, session.userId) }.getOrDefault(emptyList())
+                }
+                val f = async {
+                    if (dto.specialFeatureCount == 0) emptyList()
+                    else runCatching { service.getSpecialFeatures(itemId, session.token, session.userId) }.getOrDefault(emptyList())
+                }
+                t.await() to f.await()
+            }
+            ItemDetails(
+                item = item,
+                extras = DetailExtras(
+                    trailers = local.map(::extraVideo) + remoteTrailersOf(dto.remoteTrailers.orEmpty()),
+                    features = features.map(::extraVideo),
+                    studios = dto.studios.orEmpty().map { it.name }.filter { it.isNotBlank() },
+                    countries = dto.productionLocations.orEmpty().filter { it.isNotBlank() },
+                ),
+                people = dto.people.orEmpty(),
+            )
+        }.getOrNull()
+
+    private fun extraVideo(dto: BaseItemDto): ExtraVideo {
+        val movie = dto.toMovie(session.serverUrl, session.token)
+        return ExtraVideo(
+            title = dto.name,
+            minutes = movie.runtimeMinutes?.coerceAtLeast(1),
+            imageUrl = movie.posterUrl.takeIf { dto.imageTags?.containsKey("Primary") == true }?.replace("fillWidth=300", "fillWidth=640"),
+            item = movie,
+        )
+    }
+
+    /** Số mùa của tập nên xem tiếp; null nếu server không có gợi ý. */
+    suspend fun getNextUpSeason(seriesId: String): Int? =
+        runCatching {
+            service.getNextUp(session.token, session.userId, seriesId).items.firstOrNull()?.seasonNumber
+        }.getOrNull()
+
+    /**
+     * Diễn viên trong [people], CHỈ giữ người có >= 2 phim trong thư viện (xem [castWithOtherFilms]).
+     * 1 request ItemCounts của đúng các người đó. Rỗng khi server lỗi / item không có dữ liệu.
+     */
+    suspend fun getCast(people: List<io.satown.tv.data.jellyfin.PersonDto>): List<CastMember> =
+        runCatching {
+            val actors = people
                 .filter { it.type == "Actor" }
                 .distinctBy { it.id }
                 // Trần để URL `Ids=` không quá dài: đo thấy phim đông nhất có 90 người, mà người cuối
@@ -619,7 +667,9 @@ private fun BaseItemDto.toMovie(serverUrl: String, token: String = ""): Movie {
         progress = userData?.playedPercentage?.toFloat()?.div(100f),
         playbackPositionTicks = userData?.playbackPositionTicks,
         seriesId = seriesId,
-        mediaBadges = mediaStreams?.let(::mediaBadges) ?: emptyList(),
+        mediaInfo = mediaStreams?.let { mediaInfoOf(it) },
+        logoUrl = imageTags?.get("Logo")?.let { "$serverUrl/Items/$id/Images/Logo?maxWidth=800&quality=90&ApiKey=$token&tag=$it" },
+        episodeName = name.takeIf { type == "Episode" },
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
         genres = genres ?: emptyList(),

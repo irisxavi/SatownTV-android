@@ -1,6 +1,11 @@
 ﻿package io.satown.tv.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.CompositionLocalProvider
+import io.satown.tv.ui.components.FocusMemory
+import io.satown.tv.ui.components.LocalFocusMemory
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,48 +58,73 @@ import io.satown.tv.ui.theme.GlassCard
 import io.satown.tv.ui.theme.Muted
 import io.satown.tv.ui.theme.TextPrimary
 
+/**
+ * Màn chi tiết là LỚP PHỦ trên trang chủ chứ không thay thế nó: đóng lại là về đúng chỗ, đúng thẻ vừa chọn.
+ * Đây là nơi DUY NHẤT render hai màn chi tiết; phim lẻ nằm trên vì có thể mở từ "Có liên quan" của phim bộ.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(vm: HomeViewModel, modifier: Modifier = Modifier) {
-    val uiState by vm.uiState.collectAsState()
-    val selectedContentType by vm.selectedContentType.collectAsState()
-    val selectedGenre by vm.selectedGenre.collectAsState()
     val playUrl by vm.playUrl.collectAsState()
     val playLoading by vm.playLoading.collectAsState()
-    val resumePrompt by vm.resumePrompt.collectAsState()
-    val searchActive by vm.searchActive.collectAsState()
-    val detailMovie by vm.detailMovie.collectAsState()
-    val viewAllRow by vm.viewAllRow.collectAsState()
-    val heroItems by vm.heroItems.collectAsState()
     val seriesMovie by vm.seriesMovie.collectAsState()
-    val libraryOpen by vm.libraryOpen.collectAsState()
-    val boxsetOpen by vm.boxsetOpen.collectAsState()
-    val watchlistOpen by vm.watchlistOpen.collectAsState()
+    val detailMovie by vm.detailMovie.collectAsState()
 
     if (playLoading) {
         SatownLoadingScreen()
         return
     }
-
-    if (playUrl != null) {
-        PlayerScreen(streamUrl = playUrl!!, vm = vm, onBack = { vm.clearPlayUrl() })
+    playUrl?.let {
+        PlayerScreen(streamUrl = it, vm = vm, onBack = { vm.clearPlayUrl() })
         return
     }
+
+    val detailOpen = seriesMovie != null || detailMovie != null
+    val contentFocus = remember { FocusRequester() }
+    val focusMemory = remember { FocusMemory() }
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(detailOpen) {
+        // Đóng chi tiết → trả focus về thẻ đã bấm, không thì D-pad mất chỗ đứng
+        if (wasOpen && !detailOpen) {
+            // Thẻ cũ không còn trên màn (vd vừa thoát player) thì requestFocus ném lỗi → về chỗ mặc định
+            runCatching { focusMemory.last!!.requestFocus() }.onFailure { runCatching { contentFocus.requestFocus() } }
+        }
+        wasOpen = detailOpen
+    }
+    Box(modifier.fillMaxSize()) {
+        // Banner tự xin focus mỗi khi dựng lại (vd vừa thoát player) → chặn khi đang bị màn chi tiết phủ lên
+        Box(
+            Modifier.fillMaxSize()
+                .focusProperties { enter = { if (detailOpen) FocusRequester.Cancel else FocusRequester.Default } }
+                .focusGroup()
+                .focusRequester(contentFocus).focusGroup(),
+        ) { CompositionLocalProvider(LocalFocusMemory provides focusMemory) { HomeContent(vm) } }
+        if (seriesMovie != null) SeriesBrowserScreen(vm = vm, onBack = { vm.closeSeries() })
+        if (detailMovie != null) MovieDetailModal(vm = vm)
+    }
+}
+
+@Composable
+private fun HomeContent(vm: HomeViewModel, modifier: Modifier = Modifier) {
+    val uiState by vm.uiState.collectAsState()
+    val selectedContentType by vm.selectedContentType.collectAsState()
+    val selectedGenre by vm.selectedGenre.collectAsState()
+    val resumePrompt by vm.resumePrompt.collectAsState()
+    val searchActive by vm.searchActive.collectAsState()
+    val viewAllRow by vm.viewAllRow.collectAsState()
+    val heroItems by vm.heroItems.collectAsState()
+    val libraryOpen by vm.libraryOpen.collectAsState()
+    val boxsetOpen by vm.boxsetOpen.collectAsState()
+    val watchlistOpen by vm.watchlistOpen.collectAsState()
 
     if (searchActive) {
         SearchOverlay(vm = vm)
-        if (detailMovie != null) MovieDetailModal(vm = vm)
-        return
-    }
-
-    if (seriesMovie != null) {
-        SeriesBrowserScreen(vm = vm, onBack = { vm.closeSeries() })
         return
     }
 
     if (watchlistOpen) {
         Box(Modifier.fillMaxSize()) {
             WatchlistScreen(vm = vm, onBack = { vm.closeWatchlist() })
-            if (detailMovie != null) MovieDetailModal(vm = vm)
         }
         return
     }
@@ -106,7 +136,6 @@ fun HomeScreen(vm: HomeViewModel, modifier: Modifier = Modifier) {
                 onMovieClick = { vm.openDetail(it) },
                 onBack = { vm.closeViewAll() },
             )
-            if (detailMovie != null) MovieDetailModal(vm = vm)
         }
         return
     }
@@ -232,7 +261,6 @@ fun HomeScreen(vm: HomeViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        if (detailMovie != null) MovieDetailModal(vm = vm)
 
         if (showSubtitleSettings) {
             io.satown.tv.ui.components.SubtitleSettingsDialog(

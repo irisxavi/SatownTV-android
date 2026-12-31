@@ -47,16 +47,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import android.os.Build
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,16 +79,35 @@ import io.satown.tv.ui.theme.TextPrimary
 import io.satown.tv.ui.theme.liquidGlassActive
 import io.satown.tv.data.RowKind
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Màn chi tiết là LỚP PHỦ trên trang chủ chứ không thay thế nó: đóng lại là về đúng chỗ đang cuộn.
+ * Đây là nơi DUY NHẤT render hai màn chi tiết; phim lẻ nằm trên vì có thể mở từ "Có liên quan" của phim bộ.
+ */
 @Composable
 fun HomeScreen(vm: HomeViewModel, modifier: Modifier = Modifier) {
+    val playUrl by vm.playUrl.collectAsState()
+    val seriesMovie by vm.seriesMovie.collectAsState()
+    val detailMovie by vm.detailMovie.collectAsState()
+
+    playUrl?.let {
+        PlayerScreen(streamUrl = it, vm = vm, onBack = { vm.clearPlayUrl() })
+        return
+    }
+    val detailOpen = seriesMovie != null || detailMovie != null
+    Box(modifier.fillMaxSize()) {
+        HomeContent(vm, detailOpen)
+        if (seriesMovie != null) SeriesBrowserScreen(vm = vm, onBack = { vm.closeSeries() })
+        if (detailMovie != null) MovieDetailModal(vm = vm)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeContent(vm: HomeViewModel, detailOpen: Boolean, modifier: Modifier = Modifier) {
     val uiState by vm.uiState.collectAsState()
     val heroItems by vm.heroItems.collectAsState()
-    val playUrl by vm.playUrl.collectAsState()
-    val detailMovie by vm.detailMovie.collectAsState()
     val searchActive by vm.searchActive.collectAsState()
     val viewAllRow by vm.viewAllRow.collectAsState()
-    val seriesMovie by vm.seriesMovie.collectAsState()
     val selectedContentType by vm.selectedContentType.collectAsState()
     val selectedGenre by vm.selectedGenre.collectAsState()
     val serverError by vm.serverError.collectAsState()
@@ -100,39 +115,21 @@ fun HomeScreen(vm: HomeViewModel, modifier: Modifier = Modifier) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAccountSheet by remember { mutableStateOf(false) }
+    var accountTab by remember { mutableIntStateOf(0) }
 
     // ── Full-screen overlays (priority order) ──────────────────
-    if (playUrl != null) {
-        PlayerScreen(streamUrl = playUrl!!, vm = vm, onBack = { vm.clearPlayUrl() })
-        return
-    }
-    if (seriesMovie != null) {
-        SeriesBrowserScreen(vm = vm, onBack = { vm.closeSeries() })
-        return
-    }
     if (searchActive) {
         SearchOverlay(vm = vm)
-        if (detailMovie != null) MovieDetailModal(vm = vm)
         return
     }
     if (viewAllRow != null) {
         AllMoviesScreen(row = viewAllRow!!, onMovieClick = { vm.openDetail(it) }, onBack = { vm.closeViewAll() })
-        if (detailMovie != null) MovieDetailModal(vm = vm)
         return
     }
 
     // ── Main scaffold ──────────────────────────────────────────
-    val isDetailOpen = detailMovie != null
     Box(modifier = modifier.fillMaxSize().background(Bg)) {
-        // Blur toàn bộ content phía sau khi modal mở (API 31+)
-        val blurModifier = if (isDetailOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.fillMaxSize().graphicsLayer {
-                renderEffect = BlurEffect(20f, 20f, TileMode.Clamp)
-            }
-        } else {
-            Modifier.fillMaxSize()
-        }
-        Box(modifier = blurModifier) {
+        Box(modifier = Modifier.fillMaxSize()) {
         // Top app bar overlay lên content → FeaturedHero tràn lên tận đỉnh. Đo cao để hero bù vào.
         val userName = vm.session.userName.ifBlank { "Người dùng" }
         val initials = userName.trim().split(" ")
@@ -314,18 +311,18 @@ fun HomeScreen(vm: HomeViewModel, modifier: Modifier = Modifier) {
             haze = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-        } // end blurModifier Box
-
-        // Detail modal — render ngoài blur box để không bị blur.
-        // Khi AccountSheet đang mở thì để AccountSheet tự render bản của nó (nằm trên), tránh 2 sheet.
-        if (isDetailOpen && !showAccountSheet) {
-            MovieDetailModal(vm = vm)
         }
     }
 
-    // Account sheet
-    if (showAccountSheet) {
-        AccountSheet(vm = vm, onDismiss = { showAccountSheet = false })
+    // Account sheet là cửa sổ riêng, luôn nằm TRÊN màn chi tiết → tạm cất khi mở phim từ "Xem sau",
+    // đóng phim thì hiện lại đúng tab.
+    if (showAccountSheet && !detailOpen) {
+        AccountSheet(
+            vm = vm,
+            selectedTab = accountTab,
+            onTab = { accountTab = it },
+            onDismiss = { showAccountSheet = false; accountTab = 0 },
+        )
     }
 
     // Popup "Xem tiếp / Xem từ đầu" cho phim đang xem (che thời gian warm sub)

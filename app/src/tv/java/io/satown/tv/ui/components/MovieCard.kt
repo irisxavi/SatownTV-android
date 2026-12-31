@@ -130,6 +130,7 @@ fun EpisodeCard(
     Column(
         modifier = modifier
             .width(220.dp)
+            .rememberedFocus()
             .onFocusChanged { focused = it.isFocused || it.hasFocus },
     ) {
         Surface(
